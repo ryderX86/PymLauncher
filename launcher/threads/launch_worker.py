@@ -30,6 +30,9 @@ from launcher.back.account_manager import account_man
 from launcher.back.game_installer import GameInstaller
 from launcher.datatypes import LaunchProfile
 from launcher.datatypes.game_version import GameVersion, JVMLaunchArg
+from launcher.datatypes.java_version.java_version import (
+    is_affected_by_jvm2shell,
+)
 from launcher.functions import is_path_valid, remove_empty_strings
 
 log = logging.getLogger(__name__)
@@ -46,6 +49,11 @@ LEGACY_LAUNCH_ARGS_DEFAULT = (
     "--assetsDir ${assets_root} --userProperties {} "
     "--userType msa"
 )
+
+JAVA2SHELL_WORKAROUND = [
+    "-XX:+UnlockDiagnosticVMOptions",
+    "-XX:-UseBASE64Intrinsics",
+]
 
 
 def _get_session_arg(token: MinecraftToken):
@@ -69,6 +77,22 @@ def _substitute(template: str, values: dict[str, str]):
             )
     # enddebug
     return subbed
+
+
+def parse_jre_version_text(txt: str):
+    id_line = txt.splitlines()[0]
+    quote1_idx = id_line.index('"')
+    quote2_idx = id_line.index('"', quote1_idx + 2)
+    full_version = id_line[quote1_idx + 1 : quote2_idx]
+    if "_" in full_version:
+        full_version = full_version[: full_version.index("_")]
+    if "+" in full_version:
+        full_version = full_version[: full_version.index("+")]
+    if "-b" in full_version:
+        full_version = full_version[: full_version.index("-b")]
+    if len(full_version) < 1:
+        raise RuntimeError("Couldn't figure out Java Version!")
+    return full_version
 
 
 def _process_jvm_arg_entry(entry, values: dict[str, str]) -> list[str]:
@@ -217,6 +241,7 @@ def build_launch_command(
     log4j_config: str | None,
     classpath: str,
     profile: LaunchProfile,
+    apply_java2shell_fix: bool,
     **kwargs,
 ) -> list[str]:
     """
@@ -336,6 +361,10 @@ def build_launch_command(
 
     if constants.OS == "windows":
         cmd.extend(["-Dos.name=Windows 10", "-Dos.version=10.0"])
+
+    # java2shell workaround
+    if apply_java2shell_fix:
+        cmd.extend(JAVA2SHELL_WORKAROUND)
 
     for arg in version.arguments_jvm:
         if isinstance(arg, JVMLaunchArg):
@@ -483,6 +512,7 @@ class LaunchWorker(QObject):
     _p: subprocess.Popen[str] | None
     _callback: Callable[[str], None] | None
     _thread: threading.Thread
+    used_already: bool
 
     def __init__(
         self,
@@ -492,6 +522,7 @@ class LaunchWorker(QObject):
     ):
         super().__init__(parent)
         type(self).active = False
+        self.used_already = False
         self._ready_for_launch = False
         self._callback = log_hook
         self.installer = installer
@@ -592,11 +623,41 @@ class LaunchWorker(QObject):
         Main process. Cannot be run before the installer (self.installer) is
         finished (a check is in `start()` for this.)
         """
+        if self.active:
+            log.warning("Tried to start the game twice! Ignoring")
+            return
+        type(self).active = True
         self.version_json = self.installer.version
         self.launch_profile = self.installer.profile
         self.account = account_man.active
         self.java_executable_path = self.installer.java_bin
         self.jar_path = self.installer.version.jar_file.path
+        if self.installer.profile.java_path:
+            self.uses_default_java = False
+        else:
+            self.uses_default_java = True
+        result = subprocess.run(
+            [
+                self.installer.profile.java_path or self.installer.java_bin,
+                "-version",
+            ],
+            check=False,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        try:
+            jre_version_id = parse_jre_version_text(result.stdout.decode())
+            jre_version = jre_version_id
+        except Exception as err:
+            log.warning(
+                "Couldn't parse JRE version, can't apply Java2Shell fix!",
+                exc_info=err,
+            )
+            self.apply_java2shell_fix = False
+        else:
+            self.apply_java2shell_fix = is_affected_by_jvm2shell(jre_version)
+
         if self.installer.version.logging:
             self.log4j_cfg_path = self.installer.version.logging.path
         else:
@@ -637,6 +698,7 @@ class LaunchWorker(QObject):
             classpath,
             self.launch_profile,
             natives_dir=self.natives_dir,
+            apply_java2shell_fix=self.apply_java2shell_fix,
         )
         logged_cmd = " ".join(self.cmd).replace(
             self.account.token.access_token, "[REDACTED]"
@@ -656,7 +718,6 @@ class LaunchWorker(QObject):
         return
 
     def run(self):
-        type(self).active = True
         try:
             self.bootstrap()
         except Exception as err:
@@ -665,6 +726,9 @@ class LaunchWorker(QObject):
 
     @Slot(bool)
     def start_if_success(self, success: bool):
+        if self.used_already:
+            return
+        self.used_already = True
         if success:
             self.run()
         else:

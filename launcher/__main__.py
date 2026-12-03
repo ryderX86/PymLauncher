@@ -452,6 +452,7 @@ class LauncherApp:
         self.launch_worker.deleteLater()
         QApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents)
         del self.launch_worker
+
         ec = int(exit_code)
         if ec == 0:
             return
@@ -555,11 +556,11 @@ class LauncherApp:
         if config.post_launch_option is config.PostLaunchBehavior.CLOSE:
             self.launch_worker.done.connect(QApplication.closeAllWindows)
         self.launch_worker.game_closed.connect(
-            self.on_game_closed,
-        )
-        self.launch_worker.game_closed.connect(
             self.main_window.home_page.on_game_closed,
             Qt.ConnectionType.UniqueConnection,
+        )
+        self.launch_worker.game_closed.connect(
+            self.on_game_closed,
         )
         self.launch_worker.game_log.connect(
             self.main_window.home_page.handle_game_log,

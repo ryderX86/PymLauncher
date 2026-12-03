@@ -3,12 +3,23 @@ import logging
 import os
 import sys
 
+from packaging.version import InvalidVersion, Version
+
 from launcher import paths
 from launcher.back.download_helpers import RunnableDownloader
 
 from .java_file import JavaFile
 
 log = logging.getLogger(__name__)
+
+JAVA2SHELL_MIN_EXPLOIT = Version("17.0.6")
+JAVA2SHELL_AFFECTED_VERSIONS_EOL = {18, 19, 20, 22, 23, 24, 26}
+JAVA2SHELL_FIXED_VERSIONS = {
+    17: Version("17.0.21.1"),
+    21: Version("21.0.13.1"),
+    25: Version("25.0.5.1"),
+    27: Version("27.0.1.1"),
+}
 
 
 class JavaVersion:
@@ -131,3 +142,30 @@ class JavaVersion:
             if os.path.isdir(dir_):
                 continue
             os.makedirs(dir_, exist_ok=True)
+
+    @property
+    def is_affected_by_jvm2shell(self):
+        return is_affected_by_jvm2shell(self.version_id)
+
+
+def is_affected_by_jvm2shell(version_id: str):
+    if version_id.startswith("8u"):
+        return "-perf" in version_id
+
+    try:
+        pversion = Version(version_id)
+    except InvalidVersion as err:
+        log.warning(
+            "Failed to parse Java version, treating as exploitable version.",
+            exc_info=err,
+        )
+        return True
+
+    if pversion < JAVA2SHELL_MIN_EXPLOIT:
+        return False
+    elif pversion.major in JAVA2SHELL_AFFECTED_VERSIONS_EOL:
+        return True
+    elif pversion < JAVA2SHELL_FIXED_VERSIONS[pversion.major]:
+        return True
+
+    return False
