@@ -362,6 +362,7 @@ class GameInstaller(QObject):
                 break
             if not lib.url:
                 log.debug("Skipping library %r since it has no URL.", lib.name)
+                self._handle_skipped(lib.path, 1)
                 continue
             count += 1
             if lib.is_native and not lib.sha1:
