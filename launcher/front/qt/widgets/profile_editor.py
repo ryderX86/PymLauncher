@@ -48,6 +48,7 @@ from launcher.threads.lro_thread import run_potential_lro
 
 from .config_checkbox import ConfigCheckbox
 from .icon_picker import IconPicker
+from .path_line_edit import FilePathLineEdit
 
 log = logging.getLogger(__name__)
 
@@ -296,7 +297,7 @@ class ProfileEditor(BindingMixin, QWidget):
         self.form_layout.addRow("", show_versions_row)
 
         # game dir
-        self.game_dir_input = QLineEdit(clearButtonEnabled=True)
+        self.game_dir_input = FilePathLineEdit(clearButtonEnabled=True)
         self.game_dir_input.setValidator(self.path_validator)
         self._widget_checks.add(
             WidgetMappingAdapter(
@@ -317,7 +318,7 @@ class ProfileEditor(BindingMixin, QWidget):
         )
 
         # jvm binary
-        self.jvm_binary_input = QLineEdit(
+        self.jvm_binary_input = FilePathLineEdit(
             placeholderText="Use default Java installation",
             clearButtonEnabled=True,
         )
@@ -437,7 +438,7 @@ class ProfileEditor(BindingMixin, QWidget):
         self.use_mods_folder_input.setEnabled(False)
         self.mods_folder_row.addWidget(self.use_mods_folder_input)
 
-        self.mods_folder_input = QLineEdit(
+        self.mods_folder_input = FilePathLineEdit(
             placeholderText=os.path.join(paths.game, "mods"),
             clearButtonEnabled=True,
         )

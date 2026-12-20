@@ -39,7 +39,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMenu,
@@ -59,6 +58,7 @@ from launcher.constants import (
     SKIN_CHANGE_URL,
 )
 from launcher.exceptions.network import HTTPStatusCodeError
+from launcher.front.qt.widgets.path_line_edit import FilePathLineEdit
 from launcher.front.theming import IconName, get_icon
 from launcher.functions.error_box import error_box
 from launcher.networking import make_request
@@ -168,7 +168,7 @@ class SkinChange(QDialog):
         self.reset_button.setDisabled(True)
         self.reset_button.clicked.connect(self.set_skin_initial)
 
-        self.file_input = QLineEdit()
+        self.file_input = FilePathLineEdit()
         self.file_input.setPlaceholderText("(use current)")
         self.file_input.setDisabled(True)
         self.file_input.textChanged.connect(self._change_preview)
