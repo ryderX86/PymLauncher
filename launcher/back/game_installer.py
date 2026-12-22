@@ -26,6 +26,7 @@ from launcher.threads.downloader import (
     HashType,
     NativeDownload,
 )
+from launcher.threads.lro_thread import run_lro
 
 log = logging.getLogger(__name__)
 
@@ -177,6 +178,7 @@ class GameInstaller(QObject):
             t.start()
 
     def prep_vars(self):
+        self.step.emit("Preparing", "Preparing", -1)
         self._loop = QEventLoop(self)
         self._already_handled_error = False
         self.profile = profile_manager.get_current_profile()
@@ -192,6 +194,7 @@ class GameInstaller(QObject):
             self.java_index = None
             self.java_bin = self.profile.java_path
         else:
+            self.step.emit("Loading Java manifest", "Preparing", -1)
             self.java_index = java_manager.get_jvm_version(
                 self.version.java_version
             )
@@ -200,7 +203,7 @@ class GameInstaller(QObject):
         if assets_stub.available():
             self.assets = assets_stub.get()
         else:
-            self.step.emit("Getting assets index", "Preparing", 0)
+            self.step.emit("Getting assets index", "Preparing", -1)
             self.assets = assets_stub.download()
 
     def download_assets(self):
