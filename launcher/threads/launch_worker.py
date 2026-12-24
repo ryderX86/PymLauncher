@@ -560,6 +560,8 @@ class LaunchWorker(QObject):
             text=True,
             universal_newlines=True,
             bufsize=1,
+            encoding="utf-8",
+            errors="backslashreplace",
             **kwargs,
         )
 
@@ -598,13 +600,29 @@ class LaunchWorker(QObject):
         )
         self._thread.start()
 
-    def _log_loop(self):
+    def _log_loop(self) -> None:
+        # this is messy as hell, but it *should* be able to not hang the game
+        # on a worst-case-scenario happening.
         assert self._p
         if self._p.stdout:
             parser = LogParser(self.game_log.emit)
-            for line in iter(self._p.stdout.readline, ""):
-                parser.update(line)
-                self._p.stdout.flush()
+            try:
+                for line in iter(self._p.stdout.readline, ""):
+                    try:
+                        parser.update(line)
+                    except Exception as err:  # parser should reset itself
+                        self.log.error(
+                            "Failed to handle stdout line:", exc_info=err
+                        )
+                        continue
+            except Exception as err:
+                self.log.error(
+                    "Error whilst reading from _p.stdout:", exc_info=err
+                )
+            finally:
+                if not self._p.stdout.closed:
+                    self._p.stdout.close()
+                del parser
         returncode: int = self._p.wait()
         self.log.info("Game process returned with code %d", returncode)
         if returncode == 0:
